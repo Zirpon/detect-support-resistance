@@ -1,0 +1,35 @@
+{
+  "martin": {
+    "name": "Martin 窄止损高 R 策略",
+    "kind": "overlay",
+    "file": "martin.tdx",
+    "visual": true,
+    "description": "香港交易员 Martin：EMA9/21/50/150 + AVWAP + ADR，三种买法（回调/突破/跳空），窄止损高 R 倍数，主图标注买卖点",
+    "params": {
+      "ema_fast": 9,
+      "ema_mid": 21,
+      "ema_slow": 50,
+      "ema_trend": 150,
+      "adr_n": 14,
+      "max_stop_pct": 3.0,
+      "risk": 0.005
+    }
+  },
+  "doujiejie": {
+    "name": "兜师姐 MACD+KDJ 副图",
+    "kind": "subchart",
+    "file": "同花顺兜师姐macd+kdj的K线图指标.tdx",
+    "visual": false,
+    "description": "同花顺副图：MACD(5,34,5) + KDJ(9,3,3)，共振买/卖、顶底背离预警、水上强势/水下弱势柱，与主图缩放同步",
+    "params": {}
+  },
+  "最低最高": {
+    "name": "最低最高",
+    "kind": "subchart",
+    "file": "最低最高.tdx",
+    "visual": false,
+    "trial": false,
+    "description": "价格区间查看：当日最低/最高、30 日最低/最高、收盘价。不做信号预警，不参与批量试跑，仅在图表中开独立副图窗口显示。",
+    "params": {}
+  }
+}

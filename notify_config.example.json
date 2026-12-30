@@ -1,0 +1,38 @@
+{
+  "channel": "feishu_app",
+
+  "_说明": "复制本文件为 notify_config.json 后填写。channel 可选 feishu / feishu_app / dingtalk / wecom / serverchan / email / none",
+
+  "feishu": {
+    "webhook": "https://open.feishu.cn/open-apis/bot/v2/hook/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  },
+
+  "feishu_app": {
+    "_说明": "飞书应用机器人（自建应用）。app_id/app_secret 在开放平台-凭证与基础信息；先给应用加 im:message 发消息权限并发布版本；把机器人加入目标群；chat_id 可先不填，然后运行 python scripts/notify.py --list-chats 查询",
+    "app_id": "cli_xxxxxxxx",
+    "app_secret": "xxxxxxxxxxxxxxxx",
+    "chat_id": "（可选；不填时若机器人只在 1 个群会自动发到该群）"
+  },
+
+  "dingtalk": {
+    "webhook": "https://oapi.dingtalk.com/robot/send?access_token=xxxxxxxx",
+    "secret": "SECxxxxxxxx"
+  },
+
+  "wecom": {
+    "webhook": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxxxxxxx"
+  },
+
+  "serverchan": {
+    "sendkey": "SCTxxxxxxxx",
+    "api_base": "https://sctapi.ftqq.com"
+  },
+
+  "email": {
+    "smtp_host": "smtp.qq.com",
+    "smtp_port": 465,
+    "user": "yourname@qq.com",
+    "password": "邮箱授权码（不是登录密码）",
+    "to": ["yourname@qq.com"]
+  }
+}

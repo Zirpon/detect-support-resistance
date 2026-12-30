@@ -1,0 +1,51 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyc
+*.egg-info/
+.venv/
+venv/
+
+# 下载的金融数据 / 本地数据库与运行产物（不进版本控制）
+data/*
+!data/indicators/
+data/indicators/*
+!data/indicators/*.tdx
+!data/indicators/_meta.json
+ths_data/
+output/
+output.zip
+out/
+*.parquet
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+.analysis_history/
+logs/
+.data_dir.txt
+
+# 调试截图 / 录屏 / 图片与设计稿（不进版本控制）
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.mp4
+png/
+design_gallery/
+
+# 本地凭据与通知配置（含 webhook / 邮箱授权码，绝不进版本控制）
+.hithink_key.txt
+notify_config.json
+com.densitysr.*.plist
+
+# 参考资料文本（非源码）
+*.txt
+!requirements.txt
+
+# 系统 / 工具临时文件
+.DS_Store
+.workbuddy/
+*.log
+*.tmp

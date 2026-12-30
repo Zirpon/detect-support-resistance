@@ -1,0 +1,69 @@
+// MACD+KDJ 三位一体交易系统
+// 适用于同花顺副图，显示KDJ线及多级信号
+
+// --- 指标计算 ---
+SHORT := 5;//12;
+LONG := 34;//26;
+MID := 5;//9;
+
+DIF := EMA(CLOSE, SHORT) - EMA(CLOSE, LONG);
+DEA := EMA(DIF, MID);
+MACD := 2*(DIF - DEA);
+
+RSV := (CLOSE - LLV(LOW, 9)) / (HHV(HIGH, 9) - LLV(LOW, 9)) * 100;
+K1 := SMA(RSV, 3, 1);
+D1 := SMA(K1, 3, 1);
+J1 := 3*K1 - 2*D1;
+
+VOL5 := MA(VOL, 5); // 5日均量
+
+// --- 1. 共振信号 (MACD与KDJ同步) ---
+// 买入共振：MACD金叉 + KDJ金叉(且J线在低位) + 放量
+买入共振 := CROSS(DIF, DEA) AND CROSS(J1, D1) AND J1 < 30 AND VOL > VOL5 * 1.2;
+// 卖出共振：MACD死叉 + KDJ死叉(且J线在高位) + 放量
+卖出共振 := CROSS(DEA, DIF) AND CROSS(D1, J1) AND J1 > 70 AND VOL > VOL5 * 1.2;
+
+// --- 2. 背离信号 (价格与指标的领先预警) ---
+// 底背离：价格新低，但J线低点抬高
+价格新低 := LOW < REF(LLV(LOW, 10), 1);
+J未新低 := J1 > REF(J1, 1) AND REF(J1, 1) < REF(J1, 2);
+底背离预警 := 价格新低 AND J未新低 AND J1 < 40;
+
+// 顶背离：价格新高，但J线高点降低
+价格新高 := HIGH > REF(HHV(HIGH, 10), 1);
+J未新高 := J1 < REF(J1, 1) AND REF(J1, 1) > REF(J1, 2);
+顶背离预警 := 价格新高 AND J未新高 AND J1 > 60;
+
+// --- 3. 趋势延续信号 (捕捉主升浪) ---
+// 水上金叉后的强势区：MACD在0轴上且DIF>DEA，同时KDJ在强势区运行 (J>50)
+水上强势 := DIF > 0 AND DIF > DEA AND J1 > 50 AND K1 > 50;
+// 水下死叉后的弱势区：MACD在0轴下且DIF<DEA，同时KDJ在弱势区运行 (J<50)
+水下弱势 := DIF < 0 AND DIF < DEA AND J1 < 50 AND K1 < 50;
+
+// --- 输出KDJ线 (修正：使用输出变量名) ---
+KDJ_K: K1, colormagenta;
+KDJ_D: D1, colorblue;
+KDJ_J: J1, colorliblue;
+
+// --- 绘制信号图标和文字 (悬浮跟随J线位置) ---
+DRAWICON(买入共振, J1, 1); // 笑脸图标
+DRAWTEXT(买入共振, J1 + 8, '共振买'), COLORRED;
+
+DRAWICON(卖出共振, J1, 2); // 哭脸图标
+DRAWTEXT(卖出共振, J1 - 8, '共振卖'), colorgreen;
+
+DRAWICON(底背离预警, J1, 3); // 蓝色小旗
+DRAWTEXT(底背离预警, J1 + 8, '底背离'), colorblue;
+
+DRAWICON(顶背离预警, J1, 4); // 绿色小旗
+DRAWTEXT(顶背离预警, J1 - 8, '顶背离'), colorgray;
+
+// 趋势延续信号，用柱状线在底部/顶部提示
+STICKLINE(水上强势, 50, 55, 2, 0), colormagenta; // 强势区标记
+STICKLINE(水下弱势, 50, 45, 2, 0), colorgreen;    // 弱势区标记
+
+// --- 参考线 ---
+0, colorwhite;
+20, COLORLIGRAY;
+50, COLORDDDDDD;
+80, COLORLIGRAY;

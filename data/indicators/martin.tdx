@@ -1,0 +1,38 @@
+// Martin 窄止损高 R 策略 · 主图标注（同花顺公式语法，可在页面上直接编辑）
+// 参数可在右侧可视化面板调整，也可直接改下面数字后点「校对 / 试跑」
+
+EMA9 := EMA(CLOSE, 9);
+EMA21 := EMA(CLOSE, 21);
+EMA50 := EMA(CLOSE, 50);
+EMA150 := EMA(CLOSE, 150);
+AVWAP := SUM(VOL*CLOSE, 0) / SUM(VOL, 0);
+ADR14 := MA(HIGH-LOW, 14);
+
+// 止损参考：当日/前一日最低点，且不超过 ADR 一半
+STOP := MIN(LOW, REF(LOW, 1));
+STOPPCT := (CLOSE - STOP) / CLOSE * 100;
+止损合格 := STOPPCT > 0 AND STOPPCT <= 3 AND STOPPCT <= ADR14 / CLOSE * 50;
+
+趋势向上 := EMA9 > EMA21 AND EMA21 > EMA50 AND CLOSE > AVWAP;
+放量 := VOL > MA(VOL, 5) * 1.5;
+跳空 := (OPEN - REF(CLOSE, 1)) / REF(CLOSE, 1) * 100 >= 10;
+
+// 三种买法（日线代理条件）
+回调买 := 趋势向上 AND CROSS(CLOSE, EMA9) AND 止损合格;
+突破买 := 趋势向上 AND CROSS(CLOSE, REF(HIGH, 1)) AND 止损合格;
+跳空买 := 跳空 AND 放量 AND CLOSE > OPEN AND 止损合格;
+
+// 输出均线到主图
+EMA9线: EMA9, coloryellow;
+EMA21线: EMA21, colorliblue;
+EMA50线: EMA50, colormagenta;
+EMA150线: EMA150, colorgray;
+AVWAP线: AVWAP, colororange;
+
+// 主图买卖点标注
+DRAWICON(回调买, LOW, 1);
+DRAWTEXT(回调买, LOW*0.985, '回调买'), COLORRED;
+DRAWICON(突破买, LOW, 1);
+DRAWTEXT(突破买, LOW*0.985, '突破买'), COLORRED;
+DRAWICON(跳空买, LOW, 1);
+DRAWTEXT(跳空买, LOW*0.985, '跳空买'), COLORRED;

@@ -1,0 +1,10 @@
+//MA$1:LOW;//MA(LOW,1),colorred;
+//MA$2:HIGH;//MA(HIGH,1),colorred;
+//MA$1:INTPART(MA(LOW,1)*1000)/1000, colorgreen;
+//MA$2:INTPART(MA(HIGH,1)*1000)/1000, Colorred;
+Z最低价:MA(LOW,1),colorgreen;
+Z三十日最低价:LLV(LOW,30),colorcyan;
+Y最高价:MA(HIGH,1), coloryellow;
+Y三十日最高价:HHV(HIGH,30),colormagenta;
+X收盘价:MA(CLOSE,1), colorblue;
+
