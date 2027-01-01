@@ -2057,27 +2057,160 @@ def health():
 
 
 # ---------------------------------------------------------------------------
-# 云端数据同步（仅当设置 SR_CLOUD_SYNC_TOKEN 时启用）
-# 单端口云端发布有单次上传体积上限，通过带令牌的分批 tar.gz 把本地全量数据
-# 逐个安全送入沙箱；仅允许写入 data/、ths_data/、.analysis_history/ 三个目录。
+# 云端数据同步 / 增量补丁（仅当设置 SR_CLOUD_SYNC_TOKEN 时启用）
+# 单端口云端发布有单次上传体积上限，通过带令牌的 HTTP 双向通道做：
+#   - manifest：查询沙箱文件清单（大小、mtime、按需 MD5）
+#   - file    ：查询单个文件指纹 / 下载小文件
+#   - patch   ：tar.gz 增量补丁（含 .delete_manifest 删除指令）
+#   - reload  ：Python 源码补丁后进程自重启，模板/静态文件写入即生效
+#   - ui      ：网页版文件查询与校验面板
 # ---------------------------------------------------------------------------
+_SYNC_DIRS = ("data/", "ths_data/", ".analysis_history/", "templates/", "static/", "src/", "scripts/")
+_SYNC_FILES = frozenset((
+    "app.py", "config.py", "requirements.txt", "README.md", "LICENSE",
+    "STRATEGY_MARTIN.md", "notify_config.example.json", ".gitignore", ".gitattributes",
+))
+_SYNC_SECRET = frozenset((".hithink_key.txt", "notify_config.json", ".data_dir.txt"))
+_SYNC_SKIP_DIRS = frozenset((".git", "__pycache__", "logs", "png", "design_gallery", "out", "output"))
+
+
+def _sync_auth() -> bool:
+    token = os.environ.get("SR_CLOUD_SYNC_TOKEN", "")
+    if not token:
+        return False
+    given = request.headers.get("X-Sync-Token") or request.args.get("token") or ""
+    return given == token
+
+
+def _sync_safe_rel(rel: str) -> bool:
+    """路径白名单：禁止绝对路径、目录穿越、凭据与 SQLite WAL 临时文件。"""
+    if not rel or not isinstance(rel, str):
+        return False
+    rel = rel.lstrip("/")
+    if "\\" in rel or "\0" in rel or rel.endswith(("-wal", "-shm")):
+        return False
+    parts = rel.split("/")
+    if any(p in ("", ".", "..") or p in _SYNC_SECRET or p in _SYNC_SKIP_DIRS for p in parts):
+        return False
+    return rel in _SYNC_FILES or any(rel.startswith(d) for d in _SYNC_DIRS)
+
+
+def _file_md5(path: str) -> str:
+    import hashlib
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+@app.route("/api/_cloud_sync/manifest", methods=["GET", "POST"])
+def api_cloud_sync_manifest():
+    """返回沙箱文件清单：size / mtime，可选 md5=1 附加校验值。"""
+    if not _sync_auth():
+        return jsonify({"error": "forbidden"}), 403
+    body = (request.get_json(silent=True) if request.method == "POST" else None) or {}
+    prefix = (body.get("prefix") or request.args.get("prefix") or "").strip().lstrip("/")
+    with_md5 = str(body.get("md5", request.args.get("md5", "0"))).lower() in ("1", "true", "yes")
+    files = {}
+    for d in _SYNC_DIRS:
+        top = os.path.join(_PROJECT_ROOT, d.rstrip("/"))
+        if not os.path.isdir(top):
+            continue
+        for dp, dns, fns in os.walk(top):
+            dns[:] = [x for x in dns if x not in _SYNC_SKIP_DIRS]
+            for fn in fns:
+                full = os.path.join(dp, fn)
+                rel = os.path.relpath(full, _PROJECT_ROOT).replace(os.sep, "/")
+                if not _sync_safe_rel(rel) or (prefix and not rel.startswith(prefix)):
+                    continue
+                try:
+                    st = os.stat(full)
+                except OSError:
+                    continue
+                rec = {"size": st.st_size, "mtime": int(st.st_mtime)}
+                if with_md5:
+                    try:
+                        rec["md5"] = _file_md5(full)
+                    except OSError:
+                        pass
+                files[rel] = rec
+    for fn in _SYNC_FILES:
+        if prefix and not fn.startswith(prefix):
+            continue
+        full = os.path.join(_PROJECT_ROOT, fn)
+        if not os.path.isfile(full):
+            continue
+        st = os.stat(full)
+        rec = {"size": st.st_size, "mtime": int(st.st_mtime)}
+        if with_md5:
+            rec["md5"] = _file_md5(full)
+        files[fn] = rec
+    return jsonify({
+        "ok": True, "root": _PROJECT_ROOT, "prefix": prefix, "with_md5": with_md5,
+        "count": len(files), "total_bytes": sum(v["size"] for v in files.values()),
+        "files": files,
+    })
+
+
+@app.route("/api/_cloud_sync/file", methods=["GET"])
+def api_cloud_sync_file():
+    """查询单个文件指纹；download=1 下载文件，content=1 读取小文本文件。"""
+    if not _sync_auth():
+        return jsonify({"error": "forbidden"}), 403
+    rel = (request.args.get("path") or "").strip().lstrip("/")
+    if not _sync_safe_rel(rel):
+        return jsonify({"error": "unsafe path"}), 400
+    full = os.path.join(_PROJECT_ROOT, rel)
+    if not os.path.isfile(full):
+        return jsonify({"error": "not found"}), 404
+    if request.args.get("download") == "1":
+        from flask import send_file
+        return send_file(full, as_attachment=True)
+    st = os.stat(full)
+    out = {
+        "ok": True, "path": rel, "size": st.st_size, "mtime": int(st.st_mtime),
+        "mtime_str": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
+        "md5": _file_md5(full),
+    }
+    if request.args.get("content") == "1" and st.st_size <= 256 * 1024:
+        with open(full, "r", encoding="utf-8", errors="replace") as f:
+            out["content"] = f.read()
+    return jsonify(out)
+
+
 @app.route("/api/_cloud_sync", methods=["POST"])
 def api_cloud_sync():
+    """增量补丁包：tar.gz 写入文件；特殊条目 .delete_manifest 逐行列出待删路径。"""
+    if not _sync_auth():
+        return jsonify({"error": "forbidden"}), 403
     import io
     import tarfile
-    token = os.environ.get("SR_CLOUD_SYNC_TOKEN", "")
-    if not token or (request.headers.get("X-Sync-Token") or "") != token:
-        return jsonify({"error": "forbidden"}), 403
     raw = request.get_data(cache=False)
     if not raw:
         return jsonify({"error": "empty payload"}), 400
-    allowed = ("data/", "ths_data/", ".analysis_history/")
-    written = 0
+    written = deleted = 0
     try:
         with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
             for m in tf.getmembers():
                 name = m.name.lstrip("/")
-                if not name.startswith(allowed) or ".." in name.split("/"):
+                if name == ".delete_manifest":
+                    src = tf.extractfile(m)
+                    if src is None:
+                        continue
+                    for line in src.read().decode("utf-8", "replace").splitlines():
+                        rel = line.strip().lstrip("/")
+                        if not _sync_safe_rel(rel):
+                            continue
+                        dest = os.path.join(_PROJECT_ROOT, rel)
+                        if os.path.isfile(dest):
+                            os.remove(dest)
+                            deleted += 1
+                    continue
+                if not _sync_safe_rel(name):
                     raise ValueError("unsafe path: " + name)
                 if m.isdir():
                     continue
@@ -2095,18 +2228,16 @@ def api_cloud_sync():
                 written += 1
     except Exception as e:
         return jsonify({"error": str(e)[:300]}), 400
-    return jsonify({"ok": True, "files": written})
+    return jsonify({"ok": True, "files": written, "deleted": deleted})
 
 
 @app.route("/api/_cloud_sync/chunk", methods=["POST"])
 def api_cloud_sync_chunk():
     """单个大文件按偏移分块写入，避免单次 HTTP 请求超过网关体积上限。"""
-    token = os.environ.get("SR_CLOUD_SYNC_TOKEN", "")
-    if not token or (request.headers.get("X-Sync-Token") or "") != token:
+    if not _sync_auth():
         return jsonify({"error": "forbidden"}), 403
     rel = (request.headers.get("X-Sync-Path") or "").lstrip("/")
-    allowed = ("data/", "ths_data/", ".analysis_history/")
-    if not rel.startswith(allowed) or ".." in rel.split("/"):
+    if not _sync_safe_rel(rel):
         return jsonify({"error": "unsafe path"}), 400
     try:
         offset = int(request.headers.get("X-Sync-Offset", "0"))
@@ -2129,14 +2260,107 @@ def api_cloud_sync_chunk():
 
 @app.route("/api/_cloud_sync/dir", methods=["POST"])
 def api_cloud_sync_dir():
-    token = os.environ.get("SR_CLOUD_SYNC_TOKEN", "")
-    if not token or (request.headers.get("X-Sync-Token") or "") != token:
+    if not _sync_auth():
         return jsonify({"error": "forbidden"}), 403
     path = ((request.get_json(silent=True) or {}).get("path") or "").strip()
     if not os.path.isdir(path):
         return jsonify({"error": "not found: " + path}), 400
     set_data_dir(path)
     return jsonify({"ok": True, "path": path})
+
+
+@app.route("/api/_cloud_sync/reload", methods=["POST"])
+def api_cloud_sync_reload():
+    """沙箱进程不可安全原地 exec 重启，仅返回提示；模板/静态文件补丁即时生效。"""
+    if not _sync_auth():
+        return jsonify({"error": "forbidden"}), 403
+    return jsonify({
+        "ok": False, "reloading": False,
+        "message": "沙箱不支持进程原地重启：模板/静态文件补丁已即时生效；Python 源码变更需重新发布应用",
+    })
+
+
+@app.route("/api/_cloud_sync/ui", methods=["GET"])
+def api_cloud_sync_ui():
+    """网页版沙箱文件查询 / 校验面板（需 token）。"""
+    if not _sync_auth():
+        return "Forbidden", 403
+    token = request.args.get("token") or request.headers.get("X-Sync-Token", "")
+    html = """<!doctype html><html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>沙箱文件查询</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;padding:16px;background:#f6f7f9;color:#1f2937;font-size:13px}
+.wrap{max-width:1100px;margin:auto}
+h1{font-size:18px;margin:0 0 12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+input,select,button{padding:7px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;background:#fff}
+button{cursor:pointer;background:#2563eb;color:#fff;border-color:#2563eb}
+button.sec{background:#fff;color:#374151}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.stat{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:10px 14px;min-width:130px}
+.stat b{display:block;font-size:16px;margin-top:2px}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #f3f4f6;white-space:nowrap}
+th{background:#f9fafb;color:#6b7280;font-weight:500;position:sticky;top:0}
+td.path{max-width:520px;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,monospace;font-size:12px}
+.scroll{max-height:70vh;overflow:auto;border-radius:8px}
+.mono{font-family:ui-monospace,monospace;font-size:11px;color:#6b7280}
+a{color:#2563eb;text-decoration:none}
+#msg{color:#6b7280;font-size:12px}
+</style></head><body><div class="wrap">
+<h1>沙箱文件查询与校验</h1>
+<div class="stats" id="stats"></div>
+<div class="bar">
+  <select id="prefix"><option value="">全部目录</option><option value="data/">data/</option><option value="ths_data/">ths_data/</option><option value="templates/">templates/</option><option value="static/">static/</option><option value="src/">src/</option><option value="scripts/">scripts/</option><option value=".analysis_history/">.analysis_history/</option></select>
+  <input id="q" placeholder="搜索路径 / 代码，如 600519 或 index.html" style="flex:1;min-width:180px">
+  <label><input type="checkbox" id="md5"> 计算 MD5</label>
+  <button id="load">刷新清单</button>
+  <button class="sec" id="sortMtime">按更新时间</button>
+  <span id="msg"></span>
+</div>
+<div class="scroll"><table><thead><tr><th>路径</th><th>大小</th><th>修改时间</th><th>MD5</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div>
+</div><script>
+const TOKEN="__TOKEN__";
+let all=[], byMtime=false;
+const H={"X-Sync-Token":TOKEN};
+function fmt(n){return n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB'}
+function ts(s){return new Date(s*1000).toLocaleString('zh-CN',{hour12:false})}
+async function load(){
+  const msg=document.getElementById('msg'); msg.textContent='读取清单中…';
+  const p=document.getElementById('prefix').value;
+  const md5=document.getElementById('md5').checked;
+  const r=await fetch('/api/_cloud_sync/manifest?prefix='+encodeURIComponent(p)+'&md5='+(md5?1:0),{headers:H});
+  const d=await r.json();
+  if(!d.ok){msg.textContent=d.error||'读取失败';return}
+  all=Object.entries(d.files).map(([k,v])=>({path:k,...v}));
+  document.getElementById('stats').innerHTML=
+    '<div class="stat">文件总数<b>'+d.count+'</b></div>'+
+    '<div class="stat">总大小<b>'+fmt(d.total_bytes)+'</b></div>'+
+    '<div class="stat">最近更新<b>'+(all.length?ts(Math.max(...all.map(x=>x.mtime))):'—')+'</b></div>'+
+    '<div class="stat">数据目录<b>'+(d.root||'')+'</b></div>';
+  render(); msg.textContent='共 '+all.length+' 个文件';
+}
+function render(){
+  const q=document.getElementById('q').value.trim().toLowerCase();
+  let list=all.filter(x=>!q||x.path.toLowerCase().includes(q));
+  if(byMtime) list=list.sort((a,b)=>b.mtime-a.mtime); else list=list.sort((a,b)=>a.path.localeCompare(b.path));
+  list=list.slice(0,600);
+  document.getElementById('rows').innerHTML=list.map(x=>
+    '<tr><td class="path" title="'+x.path+'">'+x.path+'</td><td>'+fmt(x.size)+'</td><td>'+ts(x.mtime)+'</td>'+
+    '<td class="mono">'+(x.md5||'—')+'</td><td>'+
+    '<a href="/api/_cloud_sync/file?token='+encodeURIComponent(TOKEN)+'&path='+encodeURIComponent(x.path)+'&content=1" target="_blank">详情</a> · '+
+    '<a href="/api/_cloud_sync/file?token='+encodeURIComponent(TOKEN)+'&path='+encodeURIComponent(x.path)+'&download=1">下载</a></td></tr>'
+  ).join('') || '<tr><td colspan="5">无匹配文件</td></tr>';
+}
+document.getElementById('load').onclick=load;
+document.getElementById('md5').onchange=load;
+document.getElementById('prefix').onchange=load;
+document.getElementById('q').oninput=render;
+document.getElementById('sortMtime').onclick=()=>{byMtime=!byMtime;render()};
+load();
+</script></body></html>"""
+    return html.replace("__TOKEN__", token)
 
 
 if __name__ == "__main__":

@@ -52,3 +52,6 @@ com.densitysr.*.plist
 
 # WorkBuddy 应用卡标记（非源码）
 .*.genie
+
+# 云端同步令牌配置（含凭据，不进版本控制）
+.cloud_sync.json
