@@ -48,11 +48,22 @@ def _ssl_ctx() -> ssl.SSLContext:
         return ssl.create_default_context()
 
 
+try:
+    from scripts.direct_http import direct_open
+except ImportError:
+    from direct_http import direct_open
+
+
+def _open(req, timeout: int = 20):
+    """直连发送，绕过失效的本地代理（Errno 61 Connection refused）。"""
+    return direct_open(req, timeout=timeout, ctx=_ssl_ctx())
+
+
 def _post_json(url: str, payload: dict, timeout: int = 20) -> dict:
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(
         url, data=data, headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as resp:
+    with _open(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8", "replace"))
 
 
@@ -60,7 +71,7 @@ def _post_form(url: str, fields: dict, timeout: int = 20) -> str:
     data = urllib.parse.urlencode(fields).encode("utf-8")
     req = urllib.request.Request(
         url, data=data, headers={"Content-Type": "application/x-www-form-urlencoded"})
-    with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as resp:
+    with _open(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8", "replace")
 
 
@@ -105,7 +116,7 @@ def _feishu_request(method: str, path: str, token: str, payload: dict | None = N
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json; charset=utf-8",
         })
-    with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as resp:
+    with _open(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8", "replace"))
 
 

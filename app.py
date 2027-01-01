@@ -78,12 +78,20 @@ _STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".data_di
 
 
 def _load_saved_dir() -> str:
+    # 云环境优先由 SR_DATA_DIR 指定数据目录（避免照搬本机 .data_dir.txt 绝对路径）
+    env_dir = os.environ.get("SR_DATA_DIR", "").strip()
+    if env_dir and os.path.isdir(env_dir):
+        return env_dir
     try:
         with open(_STATE_FILE, "r", encoding="utf-8") as f:
             path = f.read().strip()
-        return path if path and os.path.isdir(path) else ""
+        if path and os.path.isdir(path):
+            return path
     except OSError:
-        return ""
+        pass
+    # 云端打包上传时默认回退到项目根目录下的 ths_data
+    default_dir = os.path.join(_PROJECT_ROOT, "ths_data")
+    return default_dir if os.path.isdir(default_dir) else ""
 
 
 _state = {"data_dir": _load_saved_dir()}
@@ -2048,6 +2056,89 @@ def health():
     return jsonify({"status": "ok", "data_dir": get_data_dir()})
 
 
+# ---------------------------------------------------------------------------
+# 云端数据同步（仅当设置 SR_CLOUD_SYNC_TOKEN 时启用）
+# 单端口云端发布有单次上传体积上限，通过带令牌的分批 tar.gz 把本地全量数据
+# 逐个安全送入沙箱；仅允许写入 data/、ths_data/、.analysis_history/ 三个目录。
+# ---------------------------------------------------------------------------
+@app.route("/api/_cloud_sync", methods=["POST"])
+def api_cloud_sync():
+    import io
+    import tarfile
+    token = os.environ.get("SR_CLOUD_SYNC_TOKEN", "")
+    if not token or (request.headers.get("X-Sync-Token") or "") != token:
+        return jsonify({"error": "forbidden"}), 403
+    raw = request.get_data(cache=False)
+    if not raw:
+        return jsonify({"error": "empty payload"}), 400
+    allowed = ("data/", "ths_data/", ".analysis_history/")
+    written = 0
+    try:
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
+            for m in tf.getmembers():
+                name = m.name.lstrip("/")
+                if not name.startswith(allowed) or ".." in name.split("/"):
+                    raise ValueError("unsafe path: " + name)
+                if m.isdir():
+                    continue
+                dest = os.path.join(_PROJECT_ROOT, name)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                src = tf.extractfile(m)
+                if src is None:
+                    continue
+                with open(dest, "wb") as f:
+                    while True:
+                        chunk = src.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                written += 1
+    except Exception as e:
+        return jsonify({"error": str(e)[:300]}), 400
+    return jsonify({"ok": True, "files": written})
+
+
+@app.route("/api/_cloud_sync/chunk", methods=["POST"])
+def api_cloud_sync_chunk():
+    """单个大文件按偏移分块写入，避免单次 HTTP 请求超过网关体积上限。"""
+    token = os.environ.get("SR_CLOUD_SYNC_TOKEN", "")
+    if not token or (request.headers.get("X-Sync-Token") or "") != token:
+        return jsonify({"error": "forbidden"}), 403
+    rel = (request.headers.get("X-Sync-Path") or "").lstrip("/")
+    allowed = ("data/", "ths_data/", ".analysis_history/")
+    if not rel.startswith(allowed) or ".." in rel.split("/"):
+        return jsonify({"error": "unsafe path"}), 400
+    try:
+        offset = int(request.headers.get("X-Sync-Offset", "0"))
+    except ValueError:
+        return jsonify({"error": "bad offset"}), 400
+    raw = request.get_data(cache=False)
+    dest = os.path.join(_PROJECT_ROOT, rel)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if offset == 0:
+        mode = "wb"
+    elif os.path.isfile(dest):
+        mode = "r+b"
+    else:
+        return jsonify({"error": "missing base chunk"}), 409
+    with open(dest, mode) as f:
+        f.seek(offset)
+        f.write(raw)
+    return jsonify({"ok": True, "path": rel, "offset": offset, "bytes": len(raw)})
+
+
+@app.route("/api/_cloud_sync/dir", methods=["POST"])
+def api_cloud_sync_dir():
+    token = os.environ.get("SR_CLOUD_SYNC_TOKEN", "")
+    if not token or (request.headers.get("X-Sync-Token") or "") != token:
+        return jsonify({"error": "forbidden"}), 403
+    path = ((request.get_json(silent=True) or {}).get("path") or "").strip()
+    if not os.path.isdir(path):
+        return jsonify({"error": "not found: " + path}), 400
+    set_data_dir(path)
+    return jsonify({"ok": True, "path": path})
+
+
 if __name__ == "__main__":
     print("\n" + "=" * 60)
     print("  支撑/阻力位检测 Web 应用（本地数据版）")
@@ -2064,7 +2155,9 @@ if __name__ == "__main__":
     logging.getLogger("werkzeug").addFilter(_SuppressDevWarning())
     # 由启动脚本 / launchd / 网页重启按钮拉起时禁用 reloader：
     # 单进程更稳，也不会因为改代码而在全市场扫描中途重启。
-    use_reloader = os.environ.get("SR_NO_RELOAD") != "1"
+    _port = int(os.environ.get("PORT", "5000"))
+    _cloud = bool(os.environ.get("PORT"))
+    use_reloader = not _cloud and os.environ.get("SR_NO_RELOAD") != "1"
     # 服务启动即打开 SQLite 持久化库并迁移旧版 gzip 存档（按需查询，无需压缩解压）
     from src import trial_history
     _t0 = time.time()
@@ -2088,4 +2181,4 @@ if __name__ == "__main__":
     _prune_legacy_all_history()
     # 服务内置每日调度器：launchd 不可用时由服务自己保证 16:00 自动汇总
     start_daily_scheduler()
-    app.run(host="0.0.0.0", port=5000, debug=True, use_reloader=use_reloader)
+    app.run(host="0.0.0.0", port=_port, debug=not _cloud, use_reloader=use_reloader)

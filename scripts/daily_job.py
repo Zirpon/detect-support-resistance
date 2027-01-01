@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import sys
@@ -26,7 +27,22 @@ from update_latest import run_update  # noqa: E402
 import notify  # noqa: E402
 
 STATUS_FILE = ROOT / "data" / "daily_job_status.json"
+LOCK_FILE = ROOT / "data" / ".daily_job.lock"
 TOP_N = 8
+
+
+def _acquire_lock():
+    """跨进程独占锁：launchd 与内置调度器可能同时触发，只允许一个跑。"""
+    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    fd = open(LOCK_FILE, "w", encoding="utf-8")
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        fd.close()
+        return None
+    fd.write(f"pid={os.getpid()} ts={datetime.now():%Y-%m-%d %H:%M:%S}\n")
+    fd.flush()
+    return fd
 
 
 def _resolve_data_dir() -> str:
@@ -173,7 +189,17 @@ def main() -> int:
     trigger = "manual"
     if "--auto" in sys.argv:
         trigger = "auto"
-    s = run(trigger)
+    lock = _acquire_lock()
+    if lock is None:
+        print(f"[{datetime.now():%H:%M:%S}] 每日任务已在运行中，跳过重复触发", flush=True)
+        return 0
+    try:
+        s = run(trigger)
+    finally:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+        finally:
+            lock.close()
     return 0 if s.get("ok") else 1
 
 

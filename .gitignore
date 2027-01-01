@@ -49,3 +49,6 @@ com.densitysr.*.plist
 .workbuddy/
 *.log
 *.tmp
+
+# WorkBuddy 应用卡标记（非源码）
+.*.genie

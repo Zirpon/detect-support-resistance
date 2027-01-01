@@ -304,6 +304,31 @@ tr.active td{background:#e8f0fe}
 .rep-list{display:flex;flex-direction:column;gap:6px}
 .rep-item{display:flex;align-items:center;gap:10px;border:1px solid var(--border2);border-radius:7px;padding:7px 10px;font-size:11.5px}
 .rep-item .sp{flex:1}
+
+/* ===== 手机 / iPad 响应式适配 ===== */
+html{max-width:100%;overflow-x:hidden}
+button,select,input{touch-action:manipulation}
+@media(max-width:760px){
+  .wrap{padding:10px 8px 44px}
+  .top{padding:9px 10px;gap:8px}
+  .ind-tabs button{min-height:36px;padding:7px 10px}
+  .bento{padding:9px;gap:9px}
+  input[type=text],select,textarea{font-size:16px!important;padding:9px 10px!important}
+  .res-tools select{width:100%!important;min-width:0!important}
+  .res-tools input[type=text],#resQ,#histQ,#histIndSel,#btTradeKind{width:100%!important;max-width:100%!important}
+  .panel-item{flex-wrap:wrap}
+  .panel-item input[type=range]{width:72px}
+  .res-scroll,.explain{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .bt-grid,.kpi-grid,.hist-grid{grid-template-columns:1fr}
+  .rep-item{flex-wrap:wrap}
+  .verdict-line{flex-wrap:wrap}
+  .top-status{white-space:normal}
+}
+@media(max-width:420px){
+  .brand{font-size:13px}
+  .brand a{font-size:10px;padding:2px 6px}
+  .kpi .v{font-size:17px}
+}
 </style>
 </head>
 <body>

@@ -753,9 +753,12 @@
   @media(max-width:1080px){
     .shell{grid-template-columns:1fr}
     .side-nav{position:static}
-    .sn-toggle{display:flex;align-items:center;gap:6px;margin-bottom:10px}
-    .side-nav .sn-items{display:none}
-    .side-nav.open .sn-items{display:flex}
+    .side-nav .sn-title{display:none}
+    .sn-toggle{display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:10px;
+      padding:9px 12px;border:1px solid var(--border-strong);background:var(--panel-2);
+      color:var(--text);border-radius:8px;font:12px var(--font-ui)}
+    .side-nav .sn-items{display:none!important}
+    .side-nav.open .sn-items{display:flex!important}
   }
 
   /* 主页布局可切换（由 /api/ui/prefs 的 home_layout 决定，加在 body 上）
@@ -891,6 +894,139 @@
   body:not([data-bg="night"]):not([data-bg="aurora"]) .tag.q-优秀{color:#15803d;background:rgba(22,163,74,.10)}
   body:not([data-bg="night"]):not([data-bg="aurora"]) .tag.q-良好{color:#4d7c0f;background:rgba(101,163,13,.10)}
   body:not([data-bg="night"]):not([data-bg="aurora"]) .tag.q-一般{color:#b45309;background:rgba(217,119,6,.10)}
+
+  /* ===== 手机 / iPad 响应式适配（后置，覆盖桌面硬编码尺寸） ===== */
+  html{max-width:100%;overflow-x:hidden}
+  button,select,input{touch-action:manipulation}
+  .table-scroll{-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+  .shell,.shell-main,.wrap{min-width:0}
+  img,svg,canvas{max-width:100%}
+
+  @media(max-width:1180px){
+    .wrap{padding-left:18px;padding-right:18px}
+    .scan-toolbar .sort-basis{display:none}
+  }
+  @media(max-width:1024px){
+    .head-meta{width:100%;justify-content:flex-start;gap:8px}
+    .terminal-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .terminal-cell:first-child{grid-column:1/-1}
+    .hero-row .field.dir{flex:1 1 100%;min-width:0}
+    .ov-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .ov-card{min-width:0;overflow:hidden}
+    .ov-card .ovt,.ov-card .ovt .l,.ov-live{min-width:0;overflow:hidden}
+    .ov-card .ovt .l,.ov-live{white-space:nowrap;text-overflow:ellipsis}
+    input[type=text],select,textarea{font-size:16px!important}
+  }
+  @media(max-width:760px){
+    .wrap{padding:12px 10px 70px}
+    header{gap:10px;margin-bottom:14px}
+    .brand{gap:10px;min-width:0}
+    .mark{width:36px;height:36px;padding:5px}
+    .brand-text h1{font-size:20px}
+    .brand-text p{font-size:9px;letter-spacing:.08em;white-space:normal}
+    .head-meta{gap:6px;flex-wrap:wrap}
+    .head-meta .hist-btn,.head-meta .pill{padding:6px 8px;font-size:10.5px;white-space:nowrap;max-width:none}
+    .pill{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+    #dirPill{display:none}
+    .hero{padding:14px 12px}
+    .hero-row{gap:10px}
+    .hero-row .btn{width:100%;justify-content:center}
+    .field.sel,.field.dir{flex:1 1 100%;min-width:0}
+    /* iOS 聚焦 16px 以下输入框会自动放大页面，这里统一抬到 16px */
+    input[type=text],select,textarea{font-size:16px!important;padding:10px 12px!important}
+    select{padding-right:32px!important}
+    .btn{min-height:40px;padding:10px 14px}
+    .terminal-strip{grid-template-columns:1fr 1fr;gap:1px}
+    .terminal-cell:last-child{grid-column:1/-1}
+    .terminal-cell{min-height:56px;padding:9px 10px}
+    .terminal-cell .value{font-size:13px}
+    .terminal-cell .formula{font-size:10px}
+    .summary-head h2,.section-head h2{font-size:18px}
+    .summary-head .line,.section-head .line{min-width:20px}
+    .scan-toolbar{gap:6px;padding:8px}
+    .scan-toolbar .spacer,.scan-toolbar .sort-basis,.scan-toolbar .summary-meta{display:none}
+    .scan-search{min-width:0!important;max-width:none!important;flex:1 1 100%!important}
+    .sort-sel{max-width:none;flex:1 1 130px}
+    .ind-input{min-width:0!important;max-width:none!important;flex:1 1 130px!important}
+    .scan-toolbar .ov-btn-ghost{padding:7px 8px!important;font-size:10.5px!important;flex:1 1 auto}
+    .scan-toolbar .pager{flex:1 1 auto;justify-content:flex-end}
+    .page-size{padding:6px 24px 6px 8px!important;font-size:12px!important}
+    .pager button,.dir-btn{width:36px;height:34px}
+    .table-scroll{max-height:68vh}
+    thead th{padding:9px 10px;font-size:10px}
+    tbody td{padding:8px 10px;font-size:12px}
+    .filter-panel{margin-top:10px}
+    .fp-head{padding:9px 10px;gap:8px}
+    .fp-body{padding:10px}
+    .fp-row{padding:8px;gap:6px}
+    .fp-row select,.fp-val{min-width:0!important;width:100%;flex:1 1 100%}
+    .fp-conj{align-self:flex-start}
+    .fp-sql{max-width:100%;width:100%;font-size:10px}
+    .fp-foot{gap:8px}
+    .fp-apply,.fp-add,.fp-clear{min-height:36px}
+    .ov-grid{grid-template-columns:minmax(0,1fr)}
+    .ov-modules button,.modules button{min-width:0;flex:1 1 100%}
+    .ov-card{padding:12px 13px;min-height:110px}
+    .ov-card .btnrow{flex-wrap:wrap}
+    .ov-card .btnrow button{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ov-card .big{font-size:22px}
+    .cards{grid-template-columns:1fr}
+    .card{padding:14px}
+    .flow-card .flow-big-row{flex-wrap:wrap;gap:10px}
+    .flow-card .fb{flex:1 1 45%}
+    .flow-card .fb b{font-size:17px}
+    .flow-card .flow-split{grid-template-columns:repeat(2,1fr)}
+    .score-grid,#detailWrap .score-grid{grid-template-columns:repeat(2,1fr)!important}
+    .risk-top{flex-wrap:wrap;gap:12px}
+    .alerts-grid{grid-template-columns:1fr}
+    .strat-grid{grid-template-columns:1fr}
+    .strat-metrics{grid-template-columns:repeat(3,1fr)}
+    .strat-exit-row .k{flex:0 0 76px}
+    .detail-tabs{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch}
+    .detail-tabs button{flex:0 0 auto;padding:8px 10px;font-size:12px}
+    .snap-view-banner{padding:8px 10px;font-size:11px}
+    .hist-btn{min-height:36px}
+    .hist-panel{width:100%;max-width:100vw}
+    .hist-head{padding:16px 14px 12px}
+    .appearance-panel{left:10px;right:10px;width:auto;bottom:62px;max-height:70vh}
+    .appearance-btn{right:10px;bottom:10px;padding:9px 13px}
+    .modal-card{width:auto;max-width:calc(100vw - 24px);padding:26px 20px 24px;max-height:86vh;overflow:auto}
+    .modal-icon{width:56px;height:56px;font-size:28px;margin-bottom:10px}
+    .modal-card h3{font-size:20px}
+    .modal-card p{font-size:14px}
+    #scanBanner{flex-wrap:wrap;gap:5px 8px;padding:7px 10px;font-size:10.5px}
+    #scanBanner .sb-track{flex:1 1 100%;order:3}
+    #scanBanner .sb-elapsed{display:none}
+    .chart-card{padding:10px}
+    .chart-title{flex-wrap:wrap;gap:4px}
+    .chart-title h3{font-size:15px}
+    .chart-title .hint{font-size:10px}
+    .flow-chart{height:180px}
+    .state{padding:40px 12px}
+    .state .big{font-size:28px}
+    .disclaimer{font-size:10.5px;padding:0 6px}
+  }
+  @media(max-width:420px){
+    .head-meta .hist-btn{font-size:9.5px;padding:5px 7px}
+    .brand-text h1{font-size:18px}
+    .terminal-cell .value{font-size:12px}
+    .ov-card .line{font-size:10.5px}
+    .strat-metrics{gap:5px}
+    .strat-metric{padding:6px}
+    .strat-metric .v{font-size:11px}
+  }
+  @media(max-height:520px) and (max-width:1024px){
+    .wrap{padding-top:10px}
+    .hero{padding:10px 12px;margin-bottom:10px}
+    .terminal-cell{min-height:44px}
+    .ov-card{min-height:90px}
+  }
+  /* 触摸设备关闭背景 canvas 动画，省电并避免干扰页面滚动 */
+  @media(hover:none) and (pointer:coarse){
+    body[data-bg="aurora"] #glyphCanvas,
+    body[data-bg="aurora"] #neuralCanvas{display:none!important}
+    body[data-bg="aurora"] .bg-aurora{animation:none!important;filter:blur(30px)}
+  }
 </style>
 </head>
 <body>
@@ -2607,23 +2743,25 @@ function drawMainChart(d,opts){
       if(a&&a<=k.dates[N-1]) range=[a,b<k.dates[N-1]?k.dates[N-1]:b];
     }
   }
+  const IS_SMALL=window.innerWidth<=760, IS_MID=window.innerWidth<=1024;
   const layout=Object.assign({
     paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)',
-    font:{family:'Hanken Grotesk, sans-serif',color:DARK?'#9aa0ad':'#475569',size:12},
-    margin:{l:62,r:78,t:10,b:30}, dragmode:'pan',
+    font:{family:'Hanken Grotesk, sans-serif',color:DARK?'#9aa0ad':'#475569',size:IS_SMALL?10:12},
+    margin:IS_SMALL?{l:44,r:52,t:8,b:26}:{l:62,r:78,t:10,b:30},
+    dragmode:IS_SMALL?false:'pan',
     xaxis:{rangeslider:{visible:false},range,gridcolor:GRID,linecolor:LINE,anchor:'y'},
     yaxis:{domain:[0.26,1],side:'left',gridcolor:GRID,linecolor:LINE,tickfont:{family:'JetBrains Mono'}},
     yaxis2:{domain:[0,0.20],anchor:'x',showgrid:false,tickformat:'.1s',nticks:3,
       tickfont:{family:'JetBrains Mono',size:10}},
-    shapes,annotations, showlegend:true, legend:{orientation:'h',x:0,y:1.08,font:{size:11}},
-    height:540
+    shapes,annotations, showlegend:true, legend:{orientation:'h',x:0,y:IS_SMALL?1.14:1.08,font:{size:IS_SMALL?9:11}},
+    height:IS_SMALL?360:(IS_MID?460:540)
   },KlineTools.hoverLayout(DARK?'dark':'light'));
   // 十字光标：改由 KlineTools.bindCrosshair 自绘（Plotly 内置 spikes 平移会残影）
   const ST=window.KLINE_STYLE||{spike:0.6,spikeColor:DARK?'rgba(235,238,245,.45)':'rgba(72,95,130,.55)',hl:true};
   KlineTools.applySpikes(layout,DARK?'dark':'light',['xaxis','yaxis','yaxis2'],
     {thickness:ST.spike,color:ST.spikeColor||(DARK?'rgba(235,238,245,.45)':'rgba(72,95,130,.55)')});
   Plotly.react('mainChart', traces, layout,
-    {displayModeBar:true,displaylogo:false,scrollZoom:true,responsive:true,modeBarButtonsToRemove:['lasso2d','select2d']});
+    {displayModeBar:!IS_SMALL,displaylogo:false,scrollZoom:IS_SMALL?false:'alt',responsive:true,modeBarButtonsToRemove:['lasso2d','select2d']});
   // 记录基础 shapes（关键位带 / 现价线），自绘十字光标整组替换时保留
   const chartEl=document.getElementById('mainChart');
   if(chartEl)chartEl._kltBaseShapes=(shapes||[]).slice();
